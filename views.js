@@ -16,29 +16,35 @@ const options = (list, value) => list.map(([id,title]) =>
   `<option value="${esc(id)}" ${id===value?'selected':''}>${esc(title)}</option>`).join('');
 const pageTitle = (title, hint, actions='') => `<div class="page-title"><div><h1>${esc(title)}</h1>
   <p>${esc(hint)}</p></div><div class="actions">${actions}</div></div>`;
-const newButton = kind => btn('new:'+kind, ({
+const newButton = kind => !canEdit() || (kind==='equipe' && officeMode && !isAdmin()) ? '' : btn('new:'+kind, ({
   prazo:'Novo prazo',processo:'Novo processo',cliente:'Novo cliente',intimacao:'Nova intimação',
-  equipe:'Novo integrante',financeiro:'Novo lançamento',documento:'Novo documento',
+  peca:'Nova peça',contrato:'Novo contrato',equipe:'Novo integrante',financeiro:'Novo lançamento',documento:'Novo documento',
   tarefa:'Nova tarefa',audiencia:'Nova audiência'
 })[kind] || 'Novo', 'plus','primary');
 const demoEmail = 'marina@prumo.example', demoPassword = 'prumo-demo';
 
-function loginView() {
+function loginView(register=false) {
+  const creating=officeMode && register;
   return `<main class="login">
     <header class="identity">${logo}<span>Gestão jurídica</span></header>
     <section class="login-side">
       <form id="login" class="login-form" autocomplete="off">
         <div class="welcome"><h1>Boas-vindas</h1>${themeBtn()}</div>
-        <p>Entre para acompanhar seu escritório.</p>
+        <p>${creating?'Crie o primeiro acesso do seu escritório local.':'Entre para acompanhar seu escritório.'}</p>
+        ${creating?'<label>Escritório<input name="office" required maxlength="100"></label><label>Seu nome<input name="name" required maxlength="100"></label>':''}
         <label for="email">E-mail</label>
-        <div class="input-wrap">${icon('mail')}<input type="email" name="email" id="email" value="${demoEmail}" required autocomplete="off"></div>
+        <div class="input-wrap">${icon('mail')}<input type="email" name="email" id="email" value="${officeMode?'':demoEmail}" required autocomplete="${officeMode?'username':'off'}"></div>
         <label for="password">Senha</label>
-        <div class="input-wrap">${icon('lock-keyhole')}<input type="password" id="password" name="password" value="${demoPassword}" required autocomplete="off">
+        <div class="input-wrap">${icon('lock-keyhole')}<input type="password" id="password" name="password" value="${officeMode?'':demoPassword}" required ${officeMode?'minlength="12" maxlength="256"':''} autocomplete="${officeMode?(creating?'new-password':'current-password'):'off'}">
           ${ib('reveal','eye','Mostrar senha')}</div>
         <div id="login-error" role="alert"></div>
-        <button class="btn primary login-go">Entrar no painel ${icon('arrow-right',20)}</button>
-        <div class="demo-note">${icon('flask-conical',21)}<div><strong>Modo demonstração</strong>
-          <p>Os dados de acesso já estão preenchidos. Use apenas informações fictícias.</p></div></div>
+        <button class="btn primary login-go">${creating?'Criar escritório':'Entrar no painel'} ${icon('arrow-right',20)}</button>
+        ${officeMode?`<div class="demo-note">${icon('lock-keyhole',20)}<div><strong>Acesso local · testes</strong>
+          <p>${creating?'Use uma senha exclusiva com pelo menos 12 caracteres.':'Banco separado da demonstração. Use dados fictícios.'}</p>
+          ${btn(creating?'signin':'register',creating?'Já tenho uma conta':'Criar escritório','','link')}
+          ${creating?'':' · <a class="btn link" href="/demo">Ver demonstração</a>'}</div></div>`:
+        `<div class="demo-note">${icon('flask-conical',21)}<div><strong>Modo demonstração</strong>
+          <p>Os dados de acesso já estão preenchidos. Use apenas informações fictícias.</p></div></div>`}
       </form>
     </section>
   </main>`;
@@ -51,14 +57,14 @@ const navGroups = {
     ['agenda','Agenda e tarefas','calendar-days'], ['cliente','Clientes','users-round']
   ],
   Escritório: [
-    ['documento','Documentos','files'], ['financeiro','Financeiro','wallet'],
+    ['documento','Documentos','files'], ['peca','Peças','pencil'], ['financeiro','Financeiro','wallet'],
     ['equipe','Equipe','circle-user-round'], ['relatorios','Relatórios','chart-no-axes-combined']
   ],
   Ferramentas: [['whatsapp','WhatsApp','message-circle'], ['assistente','Assistente IA','sparkles']]
 };
 const navLinks = Object.values(navGroups).flat();
 function shell() {
-  const me = get('me');
+  const me = get(selfId);
   const counts = {prazo: pending(['prazo']).length, intimacao: pending(['intimacao']).length};
   return `<div class="workspace">
     <div class="veil" data-do="close-menu"></div>
@@ -76,13 +82,15 @@ function shell() {
           <nav aria-label="Atalhos">${navGroups.Principal.map(([key,label]) =>
             `<a href="#${key}" ${page===key?'aria-current="page"':''}>${key==='agenda'?'Agenda':label}</a>`).join('')}</nav>
           <button data-do="menu" class="more" aria-label="Mais opções e todos os módulos">${icon('menu')}<span>Mais</span></button>
-          <span class="demo-tag">Demo</span>
+          <span class="demo-tag">${officeMode?(canEdit()?'Local':'Leitura'):'Demo'}</span>
           ${ib('search','search','Buscar no escritório (Ctrl K)')}
           ${themeBtn()}${ib('alerts','bell','Notificações',alerts().length?'has-alert':'')}
           <button class="profile" data-do="settings" title="Perfil e configurações">
             <span class="avatar">${esc(avatar(me.title))}</span><span class="sr">${esc(me.title)} · Perfil e configurações</span></button>
         </div>
       </header>
+      ${trialPhones?`<div class="trial-banner"><strong>Teste temporário</strong> Ao sair ou recarregar, as alterações serão descartadas.
+        ${btn('end-trial','Encerrar teste','x')}</div>`:''}
       <main id="main">${storageError?'<p role="alert">Armazenamento indisponível. Alterações não poderão ser salvas.</p>':''}${currentView()}</main>
     </div></div>`;
 }
@@ -114,11 +122,11 @@ function rowView(row, detailed=false) {
     <button data-do="open:${row.id}" class="record-main">
       <span class="kind-icon ${row.kind}">${icon(name,18)}</span>
       <span class="record-text"><strong>${esc(row.title)}</strong><small>${esc(itemSubtitle(row))}</small></span>
-      ${row.kind==='financeiro'?`<b class="amount">${money(sum([row]))}</b>`:''}
+      ${['financeiro','contrato'].includes(row.kind)?`<b class="amount">${money(sum([row]))}</b>`:''}
       ${detailed && row.date?`<span class="row-date">${esc(formatDay(row.date,{day:'2-digit',month:'2-digit',year:'numeric'}))} ${esc(row.time)}</span>`:''}
       ${state?tag(state,tone):''}
     </button>
-    ${action && due && !row.done ? ib('toggle:'+row.id,'check',action+' · '+row.title,'quick-check') : ib('open:'+row.id,'chevron-right','Abrir '+kind)}
+    ${canEdit() && action && due && !row.done ? ib('toggle:'+row.id,'check',action+' · '+row.title,'quick-check') : ib('open:'+row.id,'chevron-right','Abrir '+kind)}
   </div>`;
 }
 const rowsView = (rows, detailed=false, message='Nenhum item encontrado.') =>
@@ -152,7 +160,7 @@ function dashboard() {
     </div>
     <div id="week">${weekChart()}</div>
   </section>`;
-  return `${pageTitle(greet+', '+get('me').title.split(' ')[0],fullDate(today()),actions)}
+  return `${pageTitle(greet+', '+get(selfId).title.split(' ')[0],fullDate(today()),actions)}
     ${summary}
     <div class="dashboard">
       <div class="stack">
@@ -160,7 +168,7 @@ function dashboard() {
           ${rowsView(attention().slice(0,5),false,'Tudo em dia.')}</section>
       </div>
       <div class="stack">
-        <section class="panel schedule"><div class="panel-title"><h2>Agenda de hoje</h2>${ib('new:agenda','plus','Novo compromisso','outlined')}</div>
+        <section class="panel schedule"><div class="panel-title"><h2>Agenda de hoje</h2>${canEdit()?ib('new:agenda','plus','Novo compromisso','outlined'):''}</div>
           ${commitments.map(row=>`<button data-do="open:${row.id}" class="appointment">
             <time>${esc(row.time || 'Dia todo')}</time><span class="stripe ${row.kind}"><strong>${esc(row.title)}</strong>
             <small>${esc(clientOf(row)?.title || row.place || kinds[row.kind][0])}</small></span></button>`).join('') || empty('Sem compromissos pendentes hoje.')}
@@ -192,8 +200,9 @@ const pageDescriptions = {
   prazo:'Organize os vencimentos e registre o cumprimento dos prazos.',
   processo:'Consulte os processos e seus registros vinculados.',
   cliente:'Gerencie os contatos do escritório.',
-  intimacao:'Simulação local de uma publicação por dia de acesso. Nenhum tribunal é consultado.',
-  documento:'Guarde apenas arquivos fictícios neste navegador.',
+  peca:'Crie uma minuta, revise o texto e exporte para Word ou PDF.',
+  intimacao:officeMode?'Registros manuais. Nenhum tribunal é consultado.':'Simulação local de uma publicação por dia de acesso. Nenhum tribunal é consultado.',
+  documento:'Guarde apenas arquivos fictícios.',
   financeiro:'Acompanhe honorários, receitas e despesas.',
   equipe:'Cadastre responsáveis para distribuir as atividades do escritório.'
 };
@@ -213,7 +222,9 @@ function listView() {
     ['done',({processo:'Arquivados',cliente:'Arquivados',intimacao:'Lidas',financeiro:'Liquidados'})[page] || 'Cumpridos']);
   if (['prazo','financeiro'].includes(page)) items.push(['late','Em atraso']);
   if (page==='financeiro') items.push(...['Honorários','Receita','Despesa'].map(n=>[n,n]));
-  const actions = (page==='intimacao'?btn('simulate','Simular publicação','refresh-cw'):'') + newButton(page);
+  const actions = (page==='financeiro'?btn('contracts','Contratos','files')+newButton('contrato'):'')
+    +(page==='equipe' && isAdmin()?btn('accounts','Acessos','lock-keyhole'):'')
+    +(page==='intimacao' && !officeMode?btn('simulate','Simular publicação','refresh-cw'):'') + newButton(page);
   return `${pageTitle(kinds[page][1],pageDescriptions[page],actions)}
     ${page==='financeiro'?financeSummary():''}
     <section class="panel"><div class="toolbar">
@@ -254,7 +265,7 @@ function calendar() {
        `<button data-do="calendar-kind:${k}" aria-pressed="${k===agendaKind}"><i class="${k}"></i>${text}</button>`).join('')}</div>
     </section>
     <section class="panel day-list">
-      <div class="panel-title"><h2 class="capitalize">${formatDay(selected,{weekday:'long',day:'numeric',month:'long'})}</h2>${ib('new:agenda','plus','Agendar neste dia','outlined')}</div>
+      <div class="panel-title"><h2 class="capitalize">${formatDay(selected,{weekday:'long',day:'numeric',month:'long'})}</h2>${canEdit()?ib('new:agenda','plus','Agendar neste dia','outlined'):''}</div>
       ${rowsView(rows.filter(r=>r.date===selected),true,'Sem registros neste dia.')}
     </section>
   </div>`;
@@ -264,6 +275,9 @@ function reports() {
   const groups = [['prazo','Prazos cumpridos'],['audiencia','Audiências realizadas'],['tarefa','Tarefas concluídas'],
      ['intimacao','Intimações lidas'],['financeiro','Lançamentos liquidados']];
   return `${pageTitle('Relatórios','Histórico completo do escritório.')}
+    <section class="panel progress-list">
+      <div class="panel-title"><h2>Financeiro por vencimento</h2><label>Mês · vazio para todos<input type="month" id="report-month"></label></div>
+      <div id="breakdown">${financeReport()}</div></section>
     <section class="panel progress-list"><h2>Atividades concluídas</h2>
     ${groups.map(([k,label])=>{
       const rows=all(k), total=rows.length, done=rows.filter(r=>r.done).length;
@@ -273,16 +287,62 @@ function reports() {
       ${rowsView(all('prazo').filter(r=>r.done).sort((a,b)=>byDate(b,a)),true)}</section>`;
 }
 
+let chatProcess='';
+const quickReplies=[
+  ['Recepção','Olá! Recebemos sua mensagem. Como podemos ajudar?'],
+  ['Documentos','Recebemos os documentos. A equipe vai conferir e retornar.'],
+  ['Agendamento','Pode nos indicar dois horários para conversarmos? A equipe confirmará a disponibilidade.']
+];
+const chatHistory=()=>all('mensagem').filter(m=>m.client===chatId && (!chatProcess || m.process===chatProcess));
+function chatList(clients) {
+  const last=new Map();
+  for (const m of all('mensagem')) if (!m.internal && m.client) last.set(m.client,m);
+  const ordered=[...clients].sort((a,b)=>{
+    const x=last.get(a.id), y=last.get(b.id);
+    return x && y ? byDate(y,x) : Number(!!y)-Number(!!x);
+  });
+  return `<div class="contact-list">${ordered.map(c=>{
+    const m=last.get(c.id);
+    return `<button data-do="chat:${c.id}" aria-pressed="${chatId===c.id}">
+      <span class="avatar">${esc(avatar(c.title))}</span>
+      <span class="record-text"><strong>${esc(c.title)}</strong><small>${m?esc(formatDay(m.date))+' · '+(m.incoming?'Recebida':m.externalId?'Enviada':'Simulada'):'Sem mensagens'}</small></span></button>`;
+  }).join('')}</div>`;
+}
 function chat() {
   const clients = all('cliente');
   if (!clients.some(c=>c.id===chatId)) chatId=clients[0]?.id;
-  const messages = all('mensagem').filter(row=>row.client===chatId);
-  return `${pageTitle('WhatsApp','Conversa simulada. As mensagens ficam neste navegador.')}
-    <section class="panel chat">${clients.length?`<label>Cliente<select id="recipient">${options(clients.map(c=>[c.id,c.title]),chatId)}</select></label>
-    <div id="messages" role="log">${messages.map(m=>`<div class="bubble ${m.incoming?'incoming':''}">${esc(m.title)}
-      <small>${formatDay(m.date)} · ${esc(m.time)} ${ib('delete:'+m.id,'trash-2','Excluir mensagem')}</small></div>`).join('') || empty('Comece uma conversa de demonstração.')}</div>
-    <form id="message"><input name="text" aria-label="Mensagem" placeholder="Digite uma mensagem fictícia" maxlength="1000" required>
-      ${ib('send','send','Simular envio','primary')}</form>`:btn('new:cliente','Cadastrar cliente','plus')} </section>`;
+  const cases = all('processo').filter(p=>p.client===chatId);
+  if (!cases.some(p=>p.id===chatProcess)) chatProcess='';
+  const trial = trialPhones?.has(chatId);
+  const start = trialPhones || officeMode ? '' : btn('start-trial','Testar com contatos','phone');
+  const channel=office?.whatsapp;
+  const hint=channel?.enabled?'Canal Meta configurado. O campo abaixo é de simulação. Respostas reais exigem confirmação.':
+    'Central de atendimento · simulação. Nenhuma mensagem é enviada pelo Prumo.';
+  return `${pageTitle('WhatsApp',hint,start+(channel?.enabled?btn('refresh','Atualizar','refresh-cw'):''))}
+    ${incomingQueue()}
+    ${trial?`<section class="panel handoff"><div><h2>${esc(get(chatId).title)} · final ${trialPhones.get(chatId).slice(-2)}</h2>
+      <p>Abre a conversa no WhatsApp sem incluir o texto da simulação. O número vai na URL e pode ficar no histórico do navegador.</p></div>
+      ${btn('open-wa','Abrir no WhatsApp','arrow-up-right','primary')}</section>`:''}
+    <section class="panel chat">${clients.length?`<div class="inbox"><div class="contacts">
+      <label>Cliente<select id="recipient">${options(clients.map(c=>[c.id,c.title]),chatId)}</select></label>
+      ${chatList(clients)}</div><div class="conversation">
+      <label>Vincular ao processo<select id="chat-case">${options([['','Todos · registrar sem vínculo'],...cases.map(c=>[c.id,c.title+' · '+c.number])],chatProcess)}</select></label>
+    <div id="messages" role="log">${chatHistory().map(m=>`<div class="bubble ${m.internal?'internal':m.incoming?'incoming':''}">
+      <small>${m.externalId?(m.incoming?'WhatsApp · recebida':'Aceita pela Meta'):m.internal?'Nota interna · equipe':m.incoming?'Simulação recebida':'Simulação'}${m.process?' · '+esc(get(m.process)?.title):''}</small>${esc(m.title)}
+      <small>${esc(get(m.owner)?.title)} ${formatDay(m.date)} · ${esc(m.time)} ${canChange(m)?ib('delete:'+m.id,'trash-2','Excluir mensagem'):''}</small>${messageActions(m)}</div>`).join('') || empty('Nenhuma mensagem nesta seleção.')}</div>
+    ${canEdit()?`<div class="actions replies">${quickReplies.map(([label],i)=>btn('quick:'+i,label)).join('')}
+      ${btn('suggest:chat','Secretária IA','sparkles','link')}</div>
+    <form id="message">
+      <select aria-label="Tipo de registro" name="type">${options([['sent','Simular envio'],['incoming','Simular recebimento'],['note','Nota interna']])}</select>
+      <input name="text" aria-label="Mensagem" placeholder="Digite uma mensagem fictícia" maxlength="1000" required>
+      ${ib('send','send','Registrar','primary')}</form>`:''}</div></div>`:canEdit()?btn('new:cliente','Cadastrar cliente','plus'):empty('Sem clientes neste escritório.')}</section>`;
+}
+async function saveMessage(fields) {
+  const title=fields.get('text').trim();
+  if (!canEdit() || !title || !chatId) return;
+  const message={id:crypto.randomUUID(),kind:'mensagem',client:chatId,process:chatProcess,title,owner:selfId,
+    incoming:fields.get('type')==='incoming',internal:fields.get('type')==='note',date:today(),time:new Date().toTimeString().slice(0,5)};
+  if (await save([...data,message])) {render();document.querySelector('#message input')?.focus();}
 }
 
 const prompts = {
@@ -293,9 +353,11 @@ const prompts = {
 function assistant(key = 'summary') {
   const [heading,items]=prompts[key];
   const rows=items();
-  return `${pageTitle('Assistente Prumo',(mine?'Meus itens. ':'')+'Demonstração com resumos locais, sem consulta a IA externa.')}
+  return `${pageTitle('Assistente Prumo',(mine?'Meus itens. ':'')+'Os painéis abaixo usam regras locais. A consulta a um modelo exige revisão do texto.')}
     <section class="panel"><div class="actions">${Object.keys(prompts).map(k=>btn('prompt:'+k,prompts[k][0],'',k===key?'primary':'')).join('')}</div>
     <div class="answer"><h2>${icon('sparkles')} ${heading}</h2>
     <p>${rows.length?`${qty(rows.length,'item para conferir','itens para conferir')}. Comece por “${esc(rows[0].title)}”.`:'Não há pendências nesta seleção.'}</p></div>
+    ${canEdit() && rows.length?`<div class="actions">${btn('suggest:summary','Organizar com IA','sparkles')}${isAdmin()?btn('provider','Configurar IA','settings'):''}
+    <input type="hidden" id="summary-key" value="${key}"></div>`:''}
     ${rowsView(rows,false,'Tudo em dia.')}</section>`;
 }

@@ -3,7 +3,7 @@
 const app = document.getElementById('app');
 let logged = false, toastTimer;
 try {
-  logged = sessionStorage.getItem('prumo.entered') === 'yes';
+  logged = !officeMode && sessionStorage.getItem('prumo.entered') === 'yes';
   document.documentElement.dataset.theme = localStorage.getItem('prumo.theme') || 'light';
 } catch { /* A demonstração continua navegável sem persistência. */ }
 
@@ -26,7 +26,7 @@ function notify(message) {
 }
 
 function render() {
-  if (logged && !storageError && get('me').checkedOn!==today()) simulate(true);
+  if (!officeMode && logged && !storageError && get('me').checkedOn!==today()) simulate(true);
   const link = navLinks.find(([key])=>key===location.hash.slice(1)) || navLinks[0];
   page = link[0];
   document.title = (logged ? link[1] : 'Entrar') + ' · Prumo';
@@ -56,12 +56,16 @@ function closeMenu() {
   document.querySelector('.work')?.removeAttribute('inert');
 }
 function session(active) {
+  if (trialPhones) {
+    trialPhones=null;
+    data=loadData();
+  }
   logged=active;
-  try {sessionStorage.setItem('prumo.entered',active?'yes':'no');} catch {}
+  if (!officeMode) try {sessionStorage.setItem('prumo.entered',active?'yes':'no');} catch {}
   modal.close();
   closeMenu();
   mine=false;
-  query=filter=agendaKind=chatId='';
+  query=filter=agendaKind=chatId=chatProcess='';
   week=monday(today());
   selected=today();
   history.replaceState(null,'',location.pathname + location.search + (active?'#painel':''));
@@ -84,7 +88,9 @@ function simulate(automatic=false) {
   }
 }
 
-function run(action, value, button) {
+async function run(action, value, button) {
+  if (!logged && !['theme','register','signin','reveal','restore'].includes(action)) return;
+  if (saving && action!=='theme') return;
   const row=get(value);
   switch(action) {
     case 'theme': {
@@ -105,7 +111,22 @@ function run(action, value, button) {
       break;
     }
     case 'restore': document.getElementById('login').reset(); document.getElementById('login-error').textContent=''; break;
-    case 'logout': session(false); break;
+    case 'register': case 'signin': app.innerHTML=loginView(action==='register'); break;
+    case 'logout':
+      if (officeMode) {
+        if (!await api('logout',{})) break;
+        clearOffice();
+      }
+      session(false);
+      break;
+    case 'accounts': accountPanel(); break;
+    case 'audit': await auditPanel(value); break;
+    case 'provider': providerPanel(); break;
+    case 'start-trial': if (!officeMode) trialDialog(); break;
+    case 'end-trial': location.reload(); break;
+    case 'open-wa':
+      if (trialPhones?.has(chatId)) window.open('https://wa.me/'+trialPhones.get(chatId),'_blank','noopener,noreferrer');
+      break;
     case 'menu':
       document.body.classList.add('menu-open');
       document.querySelector('.work').inert=true;
@@ -140,22 +161,23 @@ function run(action, value, button) {
     case 'calendar-kind': agendaKind=value; render(); break;
     case 'summary': navigate('assistente','',true); break;
     case 'prompt': document.getElementById('main').innerHTML=assistant(value); break;
-    case 'chat': chatId=value; navigate('whatsapp'); break;
+    case 'chat': chatId=value; chatProcess=''; navigate('whatsapp'); break;
     case 'send': document.getElementById('message').requestSubmit(); break;
-    case 'simulate': simulate(); break;
+    case 'simulate': if (!officeMode) simulate(); break;
     case 'download': download(row); break;
     case 'open': details(row); break;
     case 'edit': editor(row.kind,row); break;
     case 'new': if (!value || value==='agenda') newMenu(value==='agenda'); else editor(value); break;
     case 'case': editor('processo',{client:value}); break;
-    case 'deadline': editor('prazo',{process:row.process || value,owner:row.owner}); break;
+    case 'deadline': editor('prazo',{process:row.kind==='processo'?value:row.process,owner:row.owner}); break;
     case 'delete': deleteDialog(row); break;
     case 'remove':
-      if (row.id!=='me' && !links(row).length && save(data.filter(r=>r!==row))) finish('Registro excluído.');
+      if (row.id!==selfId && canChange(row) && !links(row).length && await save(data.filter(r=>r!==row))) finish('Registro excluído.');
       break;
     case 'toggle':
-      if (save(data.map(r=>r===row?{...r,done:!r.done}:r))) finish(row.done?'Registro reaberto.':'Situação atualizada.');
+      if (canEdit() && await save(data.map(r=>r===row?{...r,done:!r.done}:r))) finish(row.done?'Registro reaberto.':'Situação atualizada.');
       break;
+    default: await workflow(action,value,button);
   }
 }
 
@@ -178,10 +200,14 @@ document.addEventListener('keydown',event=>{
     if (!modal.open) searchDialog();
   }
 });
-document.addEventListener('submit',event=>{
+document.addEventListener('submit',async event=>{
   event.preventDefault();
   const form=event.target;
   const fields=new FormData(form);
+  if (saving) return;
+  if (officeMode && ['wa-link','wa-reply'].includes(form.id)) return submitWhatsApp(form,fields);
+  if (officeMode && (['login','users','provider'].includes(form.id) || form.classList.contains('access')))
+    return officeSubmit(form,fields);
   if (form.id==='login') {
     if (fields.get('email')!==demoEmail || fields.get('password')!==demoPassword) {
       document.getElementById('login-error').innerHTML='Use apenas o acesso de demonstração. '+btn('restore','Restaurar dados','','link');
@@ -189,16 +215,16 @@ document.addEventListener('submit',event=>{
     }
     if (serialized===null && !storageError && !save(data)) storageError=true;
     session(true);
+  } else if (form.id==='trial') {
+    startTrial(form);
   } else if (form.id==='editor') {
-    submitEditor(form);
+    await submitEditor(form);
   } else if (form.id==='message') {
-    const text=fields.get('text').trim();
-    if (!text) return;
-    const message={id:crypto.randomUUID(),kind:'mensagem',client:chatId,title:text,date:today(),time:new Date().toTimeString().slice(0,5)};
-    if (save([...data,message])) {render();document.querySelector('#message input').focus();}
+    await saveMessage(fields);
   }
 });
 document.addEventListener('input',({target})=>{
+  if (target.form?.dataset.kind==='contrato') previewPlan(target.form);
   if (target.id==='search') document.getElementById('search-results').innerHTML=searchRows(target.value);
   if (target.id==='filter-search') {
     query=target.value;
@@ -207,7 +233,11 @@ document.addEventListener('input',({target})=>{
 });
 document.addEventListener('change',({target})=>{
   if (target.id==='filter-state') {filter=target.value;document.getElementById('results').innerHTML=filteredRows();}
-  if (target.id==='recipient') {chatId=target.value;render();}
+  if (target.id==='recipient') {chatId=target.value;chatProcess='';render();}
+  if (target.matches('#wa-link [name=client]')) linkOptions(target.value);
+  if (target.id==='chat-case') {chatProcess=target.value;render();}
+  if (target.id==='report-month') document.getElementById('breakdown').innerHTML=financeReport(target.value);
+  if (target.id==='review') modal.querySelectorAll('[data-export]').forEach(b=>b.disabled=!target.checked);
   if (target.id==='mine') {mine=target.checked;render();}
 });
 window.addEventListener('hashchange',()=>{
@@ -226,4 +256,8 @@ setInterval(()=>{
   lastDay=today();
   render();
 },60000);
-render();
+if (officeMode) {
+  restoreOffice();
+  document.addEventListener('visibilitychange',()=>{if (!document.hidden) checkSession();});
+  setInterval(checkSession,60000);
+} else render();

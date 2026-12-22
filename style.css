@@ -327,6 +327,11 @@ progress { width:100%; height:15px; display:block; accent-color:var(--primary); 
 .day-list .record-main,.day-list .record-text { flex-wrap:wrap }
 .day-list .record-text { flex-basis:65% }
 .day-list .row-date { margin-left:50px }
+.trial-banner,.handoff { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+.trial-banner { background:var(--tint); padding:10px 16px; justify-content:center; font-size:13px }
+.handoff { margin-bottom:16px }
+.handoff div { flex:1 1 300px }
+.handoff p { margin-top:5px }
 .chat select { display:block; max-width:400px }
 #messages { display:flex; flex-direction:column; overflow-y:auto; height:clamp(240px,44vh,600px); gap:14px; padding:18px 0; margin:12px 0 }
 .bubble { background:var(--sage); border-radius:16px 16px 0 16px; align-self:flex-end; padding:12px 17px; max-width:80%; overflow-wrap:anywhere }
@@ -476,4 +481,87 @@ dt { color:var(--muted) }
   #week .period { margin-top:6px }
   .page-title .btn { padding:0 10px }
   .choices,.pair { grid-template-columns:1fr }
+}
+
+/* Escritório e processo */
+button:disabled { opacity:.55; cursor:not-allowed }
+dialog.wide { width:min(840px,calc(100% - 28px)) }
+.access select { width:auto }
+#case .actions,.replies { gap:6px }
+#case .btn,.replies .btn { min-height:34px; font-size:13px; padding:6px 11px }
+.timeline { padding:0 0 0 20px; margin:22px 0 0; list-style:none }
+.timeline li { position:relative; border-left:2px solid var(--line); padding:0 0 20px 20px; min-width:0 }
+.timeline li::before { content:""; width:10px; height:10px; border:3px solid var(--paper); background:var(--bar); position:absolute; left:-9px; top:2px; border-radius:50%; box-shadow:0 0 0 1px var(--line) }
+.timeline li:last-child { border-color:transparent; padding-bottom:0 }
+.timeline p,.suggested,.draft { white-space:pre-wrap; overflow-wrap:anywhere }
+.timeline .record { min-height:48px }
+.timeline .record-main { padding:6px 0 }
+.timeline .record-text strong { white-space:normal; overflow-wrap:anywhere }
+.timeline .record-text small { overflow-wrap:anywhere }
+.plan { max-height:145px; overflow:auto }
+#breakdown .totals { margin:22px 0 0 }
+#breakdown h2 { margin-top:6px; overflow-wrap:anywhere }
+.chat select { max-width:none }
+.internal { background:var(--amber); color:var(--gold); align-self:center; border-radius:12px; width:90%; text-align:center }
+.internal small { color:inherit }
+#message { margin-top:12px }
+#message select { width:auto }
+#message input { min-width:0 }
+.proposal { margin:14px 0 }
+.proposal .btn { justify-self:start }
+.paper { background:white; color:#1d2340; border:1px solid var(--line); border-radius:10px; margin:12px 0; padding:clamp(18px,4vw,42px); line-height:1.65; overflow-wrap:anywhere }
+.paper p,.paper small { color:#404565 }
+.paper h2 { margin:20px 0 8px }
+.paper hr { border:none; border-top:1px solid #cecfda; margin:24px 0 }
+.draft { font:17px/1.7 Georgia,serif }
+.checkbox.review { margin:16px 0; white-space:normal }
+#print-sheet { display:none }
+@media(max-width:620px) {
+  .chat .replies { gap:6px }
+  #message { flex-wrap:wrap; gap:8px }
+  #message select { width:100% }
+  #message input { flex:1 }
+  .timeline { padding-left:8px }
+  .timeline li { padding-left:14px }
+  #breakdown .totals { gap:15px }
+  .progress-list .panel-title { flex-wrap:wrap }
+}
+.case-head,.case-people { display:flex; gap:16px; justify-content:space-between; align-items:center; flex-wrap:wrap }
+.case-head h3 { font-size:20px; letter-spacing:-.04em; margin-bottom:4px }
+.case-head .actions { margin:0; gap:2px }
+.case-head .tag { margin-left:6px; vertical-align:middle }
+.case-people { margin:16px 0; padding:14px 18px; border-radius:13px; background:var(--soft) }
+.case-people button { text-align:left; font-weight:600; color:var(--accent); overflow-wrap:anywhere }
+.case-people small { margin-bottom:3px; font-weight:500 }
+.case-notes { white-space:pre-wrap }
+#case-tools .actions { padding:10px; background:var(--soft); border-radius:10px }
+#case .tabs { margin-top:8px }
+.inbox { display:grid; grid-template-columns:minmax(215px,24%) minmax(0,1fr); gap:var(--gap) }
+.contacts { min-width:0; border-right:1px solid var(--border); padding-right:var(--gap) }
+.contact-list { margin-top:18px; max-height:clamp(350px,55vh,670px); overflow:auto; scrollbar-width:thin }
+.contact-list button { display:flex; align-items:center; gap:11px; text-align:left; padding:13px 12px; width:100%; border-radius:12px }
+.contact-list .avatar { background:var(--soft); color:var(--muted); width:34px; height:34px; font-size:12px }
+.contact-list button:hover { background:var(--soft) }
+.contact-list button[aria-pressed=true] { background:var(--tint) }
+.contact-list button[aria-pressed=true] .avatar { background:var(--primary); color:white }
+.conversation { min-width:0 }
+#messages { border-top:1px solid var(--border); border-bottom:1px solid var(--border) }
+.bubble { white-space:pre-line }
+.bubble small { white-space:normal }
+@media(max-width:900px) {
+  .inbox { display:block }
+  .contact-list { display:none }
+  .contacts { padding-right:0; border-right:0; margin-bottom:12px }
+}
+@media(max-width:620px) {
+  .case-head { gap:3px }
+  .case-people { gap:10px }
+  .case-actions .btn,#case .tabs .btn { min-height:34px; padding:5px 9px; font-size:12px }
+}
+@page { size:A4; margin:22mm }
+@media print {
+  body:has(#print-sheet) { background:white; overflow:visible; color-scheme:light }
+  body:has(#print-sheet)>:not(#print-sheet),dialog::backdrop { display:none !important }
+  #print-sheet { display:block; padding:0; border:0; margin:0 }
+  #print-sheet.draft { font:12pt/1.5 Georgia,serif }
 }
